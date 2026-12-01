@@ -185,6 +185,37 @@ async function handleUserNotice(twitchId, notice) {
   broadcastToAccount(twitchId, { type: "twitch_event", event });
 }
 
+// A ban or timeout lands here through the IRC CLEARCHAT notice (see
+// twitch.js's parseClearChat) — the same signal whether the action came from
+// Twitch's own /ban /timeout commands, the dashboard, or a chat bot's
+// .ban/.timeout command. Records it in the Activity Panel and broadcasts a
+// "moderation" event so the dashboard chat can gray the target's messages and
+// the chat overlay can drop them. A whole-channel clear has no username and
+// is deliberately ignored: it isn't about one viewer.
+function handleClearChat(twitchId, clear) {
+  const login = String(clear?.username || "").trim().toLowerCase();
+  if (!login) return null;
+
+  const timestamp = Date.now();
+  const duration = Number.isFinite(clear.duration) && clear.duration > 0
+    ? Math.round(clear.duration)
+    : null;
+  const kind = duration ? "timeout" : "ban";
+  const event = {
+    id: `mod-${timestamp}-${login}-${kind}`,
+    timestamp,
+    kind,
+    username: login,
+    login,
+    duration,
+    userId: clear.targetUserId || null,
+  };
+
+  activity.record(twitchId, event);
+  broadcastToAccount(twitchId, { type: "moderation", event });
+  return event;
+}
+
 function broadcastVideoState(twitchId) {
   broadcastToAccount(twitchId, { type: "video_state", ...videoQueue.getState(twitchId) });
 }
@@ -449,6 +480,7 @@ async function connectTwitchForUser(user) {
     onNotice: (notice) => {
       handleUserNotice(twitchId, notice).catch((err) => console.error("[streak]", err.message));
     },
+    onClearChat: (clear) => handleClearChat(twitchId, clear),
     onStatus: (status) => {
       console.log(`[twitch/${channel}]`, status.type, status.message || "");
       broadcastToAccount(twitchId, { type: "status", status });
@@ -504,5 +536,6 @@ module.exports = {
   isModOrBroadcaster,
   handleShoutout,
   handleUserNotice,
+  handleClearChat,
   connectTwitchForUser,
 };

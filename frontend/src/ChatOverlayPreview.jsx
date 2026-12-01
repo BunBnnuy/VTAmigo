@@ -41,6 +41,12 @@ export default function ChatOverlayPreview({ lang, visible }) {
 
   const contentW = size.width || DEFAULT_SIZE.width;
   const contentH = size.maxHeight || DEFAULT_SIZE.maxHeight;
+  // The dashboard preview keeps a banned/timed-out viewer's messages visible
+  // (grayed) so the streamer can review them, while the real OBS output at the
+  // same URL removes them. See backend/overlay/chat.html's moderationPreview.
+  const previewSrc = overlayUrl
+    ? `${overlayUrl}${overlayUrl.includes("?") ? "&" : "?"}moderationPreview=1`
+    : "";
   // The iframe is padded out by the minimum the overlay's edge anchors and
   // 96vh clamp require; the feed content box inside it still comes out to
   // exactly contentW × contentH, which is what the size caption shows.
@@ -138,7 +144,7 @@ export default function ChatOverlayPreview({ lang, visible }) {
             {overlayUrl && scale > 0 && (
               <iframe
                 key={`${overlayUrl}-${stage.w}x${stage.h}-${reloadKey}`}
-                src={overlayUrl}
+                src={previewSrc}
                 title={t("chatOverlayPreview.title")}
                 scrolling="no"
                 style={{

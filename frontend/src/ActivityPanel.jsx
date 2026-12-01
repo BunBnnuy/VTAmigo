@@ -1,5 +1,5 @@
 import React from "react";
-import { Heart, Star, Repeat, Gift, Rocket, Gem, Trophy, Sparkles, Flame } from "lucide-react";
+import { Heart, Star, Repeat, Gift, Rocket, Gem, Trophy, Sparkles, Flame, Ban, Clock } from "lucide-react";
 import { useTranslation } from "./i18n/index.js";
 
 const KIND_ICON = {
@@ -11,6 +11,8 @@ const KIND_ICON = {
   cheer: Gem,
   streak: Flame,
   redeem: Trophy,
+  ban: Ban,
+  timeout: Clock,
 };
 
 const KIND_COLOR = {
@@ -22,6 +24,8 @@ const KIND_COLOR = {
   cheer: "var(--accent-light)",
   streak: "var(--yellow)",
   redeem: "var(--accent)",
+  ban: "var(--red)",
+  timeout: "var(--yellow)",
 };
 
 function formatTime(ts) {
@@ -29,6 +33,19 @@ function formatTime(ts) {
   const datePart = date.toLocaleDateString([], { month: "short", day: "numeric" });
   const timePart = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   return `${datePart}, ${timePart}`;
+}
+
+// Twitch reports timeout lengths in seconds; the panel reads better in the
+// coarsest unit that still fits (10 min, 1 h 5 min, 45 s).
+function formatDuration(seconds, t) {
+  const total = Math.max(1, Math.round(Number(seconds) || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours && minutes) return t("activityPanel.durationHoursMinutes", { hours, minutes });
+  if (hours) return t("activityPanel.durationHours", { hours });
+  if (minutes) return t("activityPanel.durationMinutes", { minutes });
+  return t("activityPanel.durationSeconds", { seconds: secs });
 }
 
 function describeEvent(event, t) {
@@ -49,6 +66,10 @@ function describeEvent(event, t) {
       return t("activityPanel.streak", { count: event.streak });
     case "redeem":
       return t("activityPanel.redeem", { reward: event.rewardTitle });
+    case "ban":
+      return t("activityPanel.ban");
+    case "timeout":
+      return t("activityPanel.timeout", { duration: formatDuration(event.duration, t) });
     default:
       return t("activityPanel.default");
   }

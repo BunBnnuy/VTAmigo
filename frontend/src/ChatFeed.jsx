@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Star, PartyPopper, Gift, Swords, Gem, Megaphone, Flame,
-  Keyboard, Mic, SlidersHorizontal, AlertTriangle, Zap,
+  Keyboard, Mic, SlidersHorizontal, AlertTriangle, Zap, Ban, Clock,
 } from "lucide-react";
 import { useTranslation } from "./i18n/index.js";
 
@@ -113,7 +113,7 @@ export default function ChatFeed({
           }
 
           return (
-            <div key={m.id} style={{ ...styles.row, ...(m.isRedeem ? styles.redeemRow : {}) }}>
+            <div key={m.id} data-moderated={m.isModerated ? "true" : undefined} style={{ ...styles.row, ...(m.isModerated ? styles.moderatedRow : {}), ...(m.isRedeem ? styles.redeemRow : {}) }}>
               <span style={styles.time}>{formatTime(m.timestamp)}</span>
               {m.extraChannel && (
                 <span style={styles.channelBadge}>#{m.extraChannel}</span>
@@ -121,10 +121,15 @@ export default function ChatFeed({
               {m.isRedeem && (
                 <span style={styles.redeemBadge} title={m.rewardTitle || t("chatFeed.pointsRedeem")}><Gift size={14} /></span>
               )}
-              <span style={{ ...styles.user, color: m.color }}>{m.username}</span>
+              <span style={{ ...styles.user, color: m.isModerated ? "var(--text-muted)" : m.color }}>{m.username}</span>
               <span style={styles.colon}>: </span>
-              <span style={styles.text}><ChatText text={m.text || m.rewardTitle} emotes={m.emotes} /></span>
-              {m.isHype && <span style={styles.hype}><Zap size={14} /></span>}
+              <span style={{ ...styles.text, ...(m.isModerated ? styles.moderatedText : {}) }}><ChatText text={m.text || m.rewardTitle} emotes={m.emotes} /></span>
+              {m.isHype && !m.isModerated && <span style={styles.hype}><Zap size={14} /></span>}
+              {m.isModerated && (
+                <span style={styles.moderatedBadge} title={t("chatFeed.moderated")}>
+                  {m.moderationKind === "timeout" ? <Clock size={12} /> : <Ban size={12} />}
+                </span>
+              )}
             </div>
           );
         })}
@@ -357,6 +362,21 @@ const styles = {
     borderLeft: "2px solid var(--accent)",
     paddingLeft: 6,
     borderRadius: 4,
+  },
+  // A banned/timed-out viewer's messages stay readable for the streamer but
+  // visibly recede, with a ban/clock glyph as the reason.
+  moderatedRow: {
+    opacity: 0.55,
+    filter: "grayscale(1)",
+  },
+  moderatedText: {
+    color: "var(--text-muted)",
+  },
+  moderatedBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    color: "var(--text-muted)",
+    flexShrink: 0,
   },
   redeemBadge: {
     fontSize: 12,

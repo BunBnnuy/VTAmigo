@@ -523,6 +523,7 @@ export default {
     inputPlaceholder: "メッセージを入力…",
     send: "送信",
     pointsRedeem: "ポイント交換",
+    moderated: "BANまたはタイムアウトされたユーザーのメッセージ",
   },
 
   responsePanel: {
@@ -600,6 +601,12 @@ fishMissing: "Fish Audioが設定されていません",
     cheer: "{bits}ビットをチアーしました",
     streak: "{count}配信連続視聴のストリークを継続しました",
     redeem: "「{reward}」と交換しました",
+    ban: "チャットからBANされました",
+    timeout: "{duration}のタイムアウトになりました",
+    durationSeconds: "{seconds}秒",
+    durationMinutes: "{minutes}分",
+    durationHours: "{hours}時間",
+    durationHoursMinutes: "{hours}時間{minutes}分",
     default: "Twitchアクティビティ",
   },
 

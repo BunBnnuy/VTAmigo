@@ -523,6 +523,7 @@ export default {
     inputPlaceholder: "메시지를 입력하세요…",
     send: "보내기",
     pointsRedeem: "포인트 교환",
+    moderated: "차단 또는 타임아웃된 사용자의 메시지",
   },
 
   responsePanel: {
@@ -600,6 +601,12 @@ fishMissing: "Fish Audio가 구성되지 않았습니다",
     cheer: "{bits} 비트를 후원했습니다",
     streak: "{count}회 연속 시청 스트릭을 이어갔습니다",
     redeem: "\"{reward}\"을(를) 교환했습니다",
+    ban: "채팅에서 차단되었습니다",
+    timeout: "{duration} 동안 타임아웃되었습니다",
+    durationSeconds: "{seconds}초",
+    durationMinutes: "{minutes}분",
+    durationHours: "{hours}시간",
+    durationHoursMinutes: "{hours}시간 {minutes}분",
     default: "Twitch 활동",
   },
 
