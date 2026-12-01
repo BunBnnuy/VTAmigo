@@ -439,9 +439,9 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
   const wsRef = useRef(null);
   const connectAttemptRef = useRef(0);
   const seenMsgIds = useRef(new Set());
-  // Lowercase login -> { kind, duration, until } from the latest ban/timeout
+  // Lowercase login -> { kind, duration, at } from the latest ban/timeout
   // notice. Used to gray messages already in the feed and any message that
-  // still arrives while a timeout is active (see moderation.js).
+  // was sent before the notice but arrives late (see moderation.js).
   const moderatedUsersRef = useRef(new Map());
   const bufferRef = useRef([]);
   const [queuedCount, setQueuedCount] = useState(0);

@@ -22,18 +22,18 @@ describe("moderation state", () => {
     expect(moderationKey({})).toBe("");
   });
 
-  it("expires a timeout but keeps a ban open-ended", () => {
+  it("keeps a timeout's duration and a ban's null duration", () => {
     const timeout = moderationEntryFromEvent({
       kind: "timeout", username: "troll", duration: 600, timestamp: 1_000_000,
     });
-    expect(timeout).toMatchObject({ kind: "timeout", duration: 600, until: 1_600_000 });
-    expect(shouldFlagMessage(timeout, 1_100_000, 1_200_000)).toEqual({ moderated: false, stale: true });
+    expect(timeout).toMatchObject({ kind: "timeout", duration: 600, at: 1_000_000 });
     expect(shouldFlagMessage(timeout, 999_000, 1_200_000)).toEqual({ moderated: true, stale: false });
+    expect(shouldFlagMessage(timeout, 1_100_000, 1_200_000)).toEqual({ moderated: false, stale: true });
     expect(shouldFlagMessage(timeout, 1_700_000, 1_700_000)).toEqual({ moderated: false, stale: true });
 
     expect(moderationEntryFromEvent({
       kind: "ban", username: "troll", timestamp: 1_000_000,
-    })).toMatchObject({ kind: "ban", until: 0 });
+    })).toMatchObject({ kind: "ban", duration: null, at: 1_000_000 });
   });
 
   it("does not flag a message sent after the notice (the user can talk again)", () => {
