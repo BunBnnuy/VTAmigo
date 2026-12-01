@@ -523,6 +523,7 @@ export default {
     inputPlaceholder: "Escribe un mensaje…",
     send: "Enviar",
     pointsRedeem: "Canje de puntos",
+    moderated: "Mensaje de un usuario baneado o silenciado",
   },
 
   responsePanel: {
@@ -600,6 +601,12 @@ fishMissing: "Fish Audio no está configurado",
     cheer: "envió {bits} bits",
     streak: "mantuvo una racha de {count} streams",
     redeem: "canjeó \"{reward}\"",
+    ban: "fue baneado del chat",
+    timeout: "fue silenciado durante {duration}",
+    durationSeconds: "{seconds} s",
+    durationMinutes: "{minutes} min",
+    durationHours: "{hours} h",
+    durationHoursMinutes: "{hours} h {minutes} min",
     default: "Actividad de Twitch",
   },
 

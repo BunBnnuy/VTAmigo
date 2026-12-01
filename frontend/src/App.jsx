@@ -13,6 +13,7 @@ import { tts } from "./TTSController.js";
 import { voice, isChromeBrowser } from "./VoiceTranscription.js";
 import { mergeTitleWithDelimiter, parseVoiceCommand } from "./voiceCommands.js";
 import { isSongRequest, isShoutout } from "./chatCommands.js";
+import { moderationKey, moderationEntryFromEvent, shouldFlagMessage } from "./moderation.js";
 import { chatTts, extractChatTTSMessage, formatChatTTSMessage, DEFAULT_CHAT_TTS_TEMPLATE } from "./ChatTTSController.js";
 import { DEFAULT_MIXER, sanitizeMixer, channelGain } from "./mixer.js";
 import {
@@ -438,6 +439,10 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
   const wsRef = useRef(null);
   const connectAttemptRef = useRef(0);
   const seenMsgIds = useRef(new Set());
+  // Lowercase login -> { kind, duration, until } from the latest ban/timeout
+  // notice. Used to gray messages already in the feed and any message that
+  // still arrives while a timeout is active (see moderation.js).
+  const moderatedUsersRef = useRef(new Map());
   const bufferRef = useRef([]);
   const [queuedCount, setQueuedCount] = useState(0);
   // Follower total from Twitch — shown even while offline (last known
@@ -1436,13 +1441,25 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
             const first = seenMsgIds.current.values().next().value;
             seenMsgIds.current.delete(first);
           }
-          setMessages((prev) => [...prev.slice(-199), msg]);
+          // A ban/timeout notice may already be known from earlier in the
+          // session. Existing messages were flagged when it arrived; this
+          // also keeps a message that races the timeout out of the AI buffer
+          // and the autonomous host, and clears a stale ban the moment the
+          // user is able to talk again.
+          const key = moderationKey(msg);
+          const moderationEntry = key ? moderatedUsersRef.current.get(key) : null;
+          const moderation = shouldFlagMessage(moderationEntry, msg.timestamp || Date.now());
+          if (moderation.stale) moderatedUsersRef.current.delete(key);
+          const moderatedMsg = moderation.moderated
+            ? { ...msg, isModerated: true, moderationKind: moderationEntry.kind }
+            : msg;
+          setMessages((prev) => [...prev.slice(-199), moderatedMsg]);
           // App commands (a song request for the video queue, or a mod's
           // shoutout) are instructions to the app, not something said to the
           // co-host: they stay in the chat feed but never reach the AI buffer,
           // so the bot doesn't reply to "!sr <song>" or "!so <user>".
           const appCommand = isSongRequest(msg.text) || isShoutout(msg.text);
-          if (!appCommand) {
+          if (!appCommand && !moderation.moderated) {
             pushToBuffer({
               username: msg.username,
               text: msg.text,
@@ -1481,6 +1498,7 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
             const cooldownMs = Math.max(5, host.fastLaneCooldownSec || 30) * 1000;
             if (
               !appCommand &&
+              !moderation.moderated &&
               host.fastLaneEnabled !== false &&
               (firstFromUser || idleMs > Math.max(5, host.fastLaneIdleSec || 45) * 1000) &&
               now - lastFastLaneAtRef.current > cooldownMs
@@ -1488,7 +1506,7 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
               fastLaneLine(msg.username);
             }
 
-            if (!appCommand && host.firstReplyFast !== false && idleMs > 60_000) {
+            if (!appCommand && !moderation.moderated && host.firstReplyFast !== false && idleMs > 60_000) {
               clearTimeout(firstReplyTimerRef.current);
               firstReplyTimerRef.current = setTimeout(() => {
                 if (bufferRef.current.length && settingsRef.current.aiResponsesEnabled !== false) {
@@ -1502,7 +1520,7 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
           // Excluded for app commands too — a title that happens to contain
           // "pog" or "let's go" shouldn't schedule a response the buffer never
           // received the message for.
-          const isHype = !appCommand && HYPE_KEYWORDS.some((kw) => msg.text.toLowerCase().includes(kw));
+          const isHype = !appCommand && !moderation.moderated && HYPE_KEYWORDS.some((kw) => msg.text.toLowerCase().includes(kw));
           if (isHype) {
             clearTimeout(burstTimerRef.current);
             burstTimerRef.current = setTimeout(() => {
@@ -1533,6 +1551,26 @@ function AppInner({ twitchLogin, tier, role, onRefreshAuth }) {
           const tiktokStatusType = data.status.type;
           setTiktokStatus(tiktokStatusType);
           setTiktokConnected(tiktokStatusType === "connected");
+        } else if (data.type === "moderation") {
+          const event = data.event;
+          const entry = moderationEntryFromEvent(event);
+          if (entry) {
+            moderatedUsersRef.current.set(entry.key, entry);
+            // Gray whatever the user already said in this session. Messages
+            // are matched by login OR username because EventSub redeems don't
+            // carry a login, while CLEARCHAT and PRIVMSG do.
+            setMessages((prev) => prev.map((m) => {
+              if (!m || m.isEvent || m.isCommand || moderationKey(m) !== entry.key) return m;
+              return { ...m, isModerated: true, moderationKind: entry.kind };
+            }));
+            // A banned/timed-out viewer's queued lines shouldn't reach the AI
+            // just because they were typed before the moderator acted.
+            bufferRef.current = bufferRef.current.filter(
+              (queued) => String(queued.username || "").trim().toLowerCase() !== entry.key
+            );
+            setQueuedCount(bufferRef.current.length);
+          }
+          setActivityEvents((prev) => [...prev.slice(-99), event]);
         } else if (data.type === "twitch_event") {
           const event = data.event;
           // Show event as a special entry in the chat feed

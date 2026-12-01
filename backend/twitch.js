@@ -91,6 +91,31 @@ function parseTwitchMessage(raw) {
   };
 }
 
+// CLEARCHAT is Twitch's moderation notice for a ban or a timeout (and for a
+// whole-channel chat clear, which carries no trailing username). The
+// ban-duration tag is present only for timeouts and is expressed in seconds;
+// a permanent ban omits it. The trailing parameter is the target's login —
+// the display name isn't available here, so callers match it against the
+// lowercase `login` every PRIVMSG already carries.
+function parseClearChat(raw) {
+  const { tags, rest } = splitIrcTags(raw);
+  const match = rest.match(/^:tmi\.twitch\.tv CLEARCHAT #(\S+?)(?: :([\s\S]*))?$/);
+  if (!match) return null;
+
+  const duration = tags["ban-duration"] != null && tags["ban-duration"] !== ""
+    ? Number(tags["ban-duration"])
+    : null;
+
+  return {
+    channel: match[1],
+    username: (match[2] || "").trim(),
+    targetUserId: tags["target-user-id"] || null,
+    roomId: tags["room-id"] || null,
+    timestamp: Number(tags["tmi-sent-ts"]) || Date.now(),
+    duration: Number.isFinite(duration) ? duration : null,
+  };
+}
+
 // USERNOTICE is how Twitch delivers chat-visible notices that aren't regular
 // messages: subs, raids, announcements… and, since 2026, viewer milestones.
 // The only one this app consumes is the watch streak
@@ -119,12 +144,13 @@ function parseUserNotice(raw) {
 }
 
 class TwitchIRCClient {
-  constructor({ channel, token, username, onMessage, onStatus, onNotice }) {
+  constructor({ channel, token, username, onMessage, onStatus, onNotice, onClearChat }) {
     this.channel = channel.toLowerCase().replace(/^#/, "");
     this.token = token;
     this.username = username || "justinfan" + Math.floor(Math.random() * 80000);
     this.onMessage = onMessage;
     this.onNotice = onNotice || (() => {});
+    this.onClearChat = onClearChat || (() => {});
     this.onStatus = onStatus;
     this.ws = null;
     this.reconnectDelay = 1000;
@@ -171,6 +197,10 @@ class TwitchIRCClient {
         if (line.includes("USERNOTICE")) {
           const notice = parseUserNotice(line);
           if (notice) this.onNotice(notice);
+        }
+        if (line.includes("CLEARCHAT")) {
+          const clear = parseClearChat(line);
+          if (clear) this.onClearChat(clear);
         }
         if (line.includes(":Welcome, GLHF!")) {
           this.ready = true;
@@ -237,4 +267,4 @@ class TwitchIRCClient {
   }
 }
 
-module.exports = { TwitchIRCClient, parseTwitchMessage, parseUserNotice };
+module.exports = { TwitchIRCClient, parseTwitchMessage, parseUserNotice, parseClearChat };

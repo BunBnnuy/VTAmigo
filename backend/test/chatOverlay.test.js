@@ -41,6 +41,20 @@ describe("chat overlay page", () => {
     expect(command).toBeLessThan(render);
   });
 
+  it("drops and filters banned/timed-out users' messages", () => {
+    // The moderation notice removes what is already on screen, and the
+    // chat handler must refuse a delayed message that races the notice.
+    expect(html).toContain('data.type === "moderation"');
+    expect(html).toContain("function applyModeration");
+    expect(html).toContain(".cg-msg.cg-moderated");
+    const body = html.slice(html.indexOf("function handleChatMessage"));
+    const filter = body.indexOf("isModerated(msg)");
+    const render = body.indexOf("renderMessage(");
+    expect(filter).toBeGreaterThan(-1);
+    expect(filter).toBeLessThan(render);
+    expect(html).toContain("node.dataset.login");
+  });
+
   it("marks /me messages as actions", () => {
     expect(html).toContain(".cg-msg.action .cg-text");
     expect(html).toMatch(/msg\.isAction/);

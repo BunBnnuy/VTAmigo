@@ -110,6 +110,9 @@
   .cg-text img { vertical-align: middle; }
   .cg-text img.overlap { margin-left: -0.5em; }
   .cg-msg.action .cg-text { font-style: italic; }
+  /* Preview only: moderated messages stay visible (grayed) so the streamer
+     can review them, while the live OBS output removes them entirely. */
+  .cg-msg.cg-moderated { opacity: 0.55; filter: grayscale(1); }
   .cg-event { align-self: center; }
   .cg-event .cg-body { text-align: center; font-weight: 700; }
   .cg-event-icon { display: block; margin: 0 auto 2px; width: auto; }
@@ -122,12 +125,70 @@
 <script>
   const params = new URLSearchParams(location.search);
   const token = params.get("token") || "";
+  // The builder canvas (?preview=1) and the dashboard's overlay preview
+  // (?moderationPreview=1) keep banned/timed-out messages on screen, grayed,
+  // instead of removing them the way the real OBS output does.
+  const moderationPreview = params.get("preview") === "1" || params.get("moderationPreview") === "1";
 
   // All appearance/behavior comes from the server-side schema (see
   // backend/chatOverlaySchema.js), pushed live over the /chat WS as
   // { type: "chat_overlay_config" } — OBS never needs a reload.
   let cfg = {};
   const feedEl = document.getElementById("feed");
+
+  // ── Moderation (bans/timeouts) ─────────────────────────────────────────────
+  // The backend forwards Twitch's CLEARCHAT notice as { type: "moderation" }.
+  // Keyed by lowercase login; `until` is 0 for a permanent ban, or the
+  // timeout's expiry. Messages already on screen are dropped in the live
+  // output (grayed in preview mode), and new ones are hidden while the entry
+  // applies.
+  const moderated = new Map();
+
+  function applyModeration(ev) {
+    if (!ev || (ev.kind !== "ban" && ev.kind !== "timeout")) return;
+    const key = String(ev.login || ev.username || "").trim().toLowerCase();
+    if (!key) return;
+    const duration = Number(ev.duration);
+    const at = ev.timestamp || Date.now();
+    const until = ev.kind === "timeout" && Number.isFinite(duration) && duration > 0
+      ? at + duration * 1000
+      : 0;
+    moderated.set(key, { kind: ev.kind, at, until });
+
+    for (const node of feedEl.querySelectorAll(".cg-msg")) {
+      const login = String(node.dataset.login || "").trim().toLowerCase();
+      const name = String(node.dataset.username || "").trim().toLowerCase();
+      if (login !== key && name !== key) continue;
+      if (moderationPreview) {
+        node.classList.add("cg-moderated");
+        node.dataset.moderated = "true";
+      } else {
+        node.remove();
+      }
+    }
+    trim();
+  }
+
+  // A banned user who can suddenly send is necessarily unbanned, so that
+  // message is allowed through and the stale entry is cleared. Timeouts
+  // likewise expire on their own. Timestamps matter here because a message
+  // delayed by the overlay's "show after" setting may have been sent before
+  // the moderator acted — that one is still hidden.
+  function isModerated(msg) {
+    const key = String(msg.login || msg.username || "").trim().toLowerCase();
+    if (!key) return false;
+    const entry = moderated.get(key);
+    if (!entry) return false;
+    if (entry.kind === "timeout" && entry.until && entry.until <= Date.now()) {
+      moderated.delete(key);
+      return false;
+    }
+    if ((Number(msg.timestamp) || Date.now()) > entry.at) {
+      moderated.delete(key);
+      return false;
+    }
+    return true;
+  }
 
   // ── Small utilities ────────────────────────────────────────────────────────
   function hexToRgba(hex, alpha) {
@@ -501,14 +562,17 @@
     trim();
   }
 
-  function renderMessage(msg, isEvent, sample) {
+  function renderMessage(msg, isEvent, sample, moderated) {
     const roleId = isEvent ? "normal" : roleForMessage(msg);
     let style = styleCache.get(roleId);
     if (!style) { style = styleFor(roleId); styleCache.set(roleId, style); }
 
     const node = document.createElement("div");
-    node.className = "cg-msg" + (msg.isAction ? " action" : "") + (isEvent ? " cg-event" : "");
+    node.className = "cg-msg" + (msg.isAction ? " action" : "") + (isEvent ? " cg-event" : "") + (moderated ? " cg-moderated" : "");
+    if (moderated) node.dataset.moderated = "true";
     if (msg.id) node.dataset.id = msg.id;
+    if (msg.login) node.dataset.login = String(msg.login).toLowerCase();
+    if (msg.username) node.dataset.username = msg.username;
     if (sample) { node.classList.add("cg-sample"); sampleNodes.push(node); }
 
     const text = msg.isRedeem ? (msg.rewardTitle || "") + (msg.text ? ` — "${msg.text}"` : "") : (msg.text || "");
@@ -631,12 +695,21 @@
   function handleChatMessage(msg) {
     if (msg.isBot && !cfg.showBotMessages) return;
     if (isMuted(msg)) return;
+    const moderated = isModerated(msg);
+    if (moderated && !moderationPreview) return;
     if (!msg.isRedeem && (cfg.hideCommands && isCommand(msg.text))) return;
     if (msg.isRedeem && !cfg.showRedeems) return;
     clearSamples();
     const delay = Math.max(0, Number(cfg.showDelay) || 0);
-    if (delay > 0) setTimeout(() => renderMessage(msg, false), delay * 1000);
-    else renderMessage(msg, false);
+    if (delay > 0) {
+      setTimeout(() => {
+        const stillModerated = isModerated(msg);
+        if (stillModerated && !moderationPreview) return;
+        renderMessage(msg, false, false, stillModerated);
+      }, delay * 1000);
+    } else {
+      renderMessage(msg, false, false, moderated);
+    }
   }
 
   function trim() {
@@ -658,6 +731,8 @@
       } else if (data.type === "chat_overlay_config") {
         resetCaches();
         applyConfig(data.config || {});
+      } else if (data.type === "moderation") {
+        applyModeration(data.event);
       } else if (data.type === "mixer_state" && data.mixer) {
         mixer = data.mixer;
       }

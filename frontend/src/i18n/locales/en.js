@@ -526,6 +526,7 @@ export default {
     inputPlaceholder: "Type a message…",
     send: "Send",
     pointsRedeem: "Points redemption",
+    moderated: "Message from a banned or timed-out user",
   },
 
   responsePanel: {
@@ -607,6 +608,12 @@ fishMissing: "Fish Audio is not configured",
     cheer: "cheered {bits} bits",
     streak: "kept a {count}-stream watch streak",
     redeem: "redeemed \"{reward}\"",
+    ban: "was banned from chat",
+    timeout: "was timed out for {duration}",
+    durationSeconds: "{seconds}s",
+    durationMinutes: "{minutes} min",
+    durationHours: "{hours} h",
+    durationHoursMinutes: "{hours} h {minutes} min",
     default: "Twitch activity",
   },
 
