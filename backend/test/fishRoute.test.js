@@ -113,7 +113,13 @@ describe("Fish Audio routes", () => {
     expect(res.headers["content-type"]).toMatch(/audio\/wav/);
     expect(res.body.subarray(0, 4).toString("ascii")).toBe("RIFF");
     expect(lastUpstream.url).toBe("/v1/tts");
-    expect(JSON.parse(lastUpstream.body)).toMatchObject({ text: "Hola", reference_id: "mock-voice", format: "wav" });
+    expect(JSON.parse(lastUpstream.body)).toMatchObject({
+      // Emotions default on: the greeting arrives with its cue, and only on
+      // the upstream request — the route response is still plain WAV.
+      text: "[happy] Hola",
+      reference_id: "mock-voice",
+      format: "wav",
+    });
   });
 
   it("builds a viseme timeline from the Fish WAV", async () => {
