@@ -16,6 +16,8 @@ function loadFish(env = {}) {
   process.env.FISH_API_BASE = base;
   process.env.FISH_AUDIO_API_KEY = "test-key";
   delete process.env.FISH_DEFAULT_VOICE;
+  delete process.env.FISH_EMOTIONS;
+  delete process.env.FISH_EMOTION_DEFAULT;
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -95,12 +97,22 @@ describe("fish provider", () => {
     expect(call.headers.model).toBe("s2.1-pro-free");
     const body = JSON.parse(call.body);
     expect(body).toMatchObject({
-      text: "Hola",
+      // Emotions are on by default: a greeting is tagged before it is spoken.
+      text: "[happy] Hola",
       format: "wav",
       reference_id: "voice-123",
       sample_rate: 24000,
       prosody: { speed: 1.1 },
     });
+  });
+
+  it("sends the text untouched when FISH_EMOTIONS=0", async () => {
+    const fish = loadFish({ FISH_EMOTIONS: "0" });
+    expect(fish.status()).toMatchObject({ emotions: false });
+
+    await fish.generateSpeech({ text: "Hola" });
+    const body = JSON.parse(requests[0].body);
+    expect(body.text).toBe("Hola");
   });
 
   it("refuses to call the API without a key", async () => {

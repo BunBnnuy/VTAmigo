@@ -48,6 +48,7 @@ export default function VRMLab() {
   const [fishVoice, setFishVoice] = useState("");
   const [fishVoices, setFishVoices] = useState([]);
   const [fishConfigured, setFishConfigured] = useState(null);
+  const [fishStatus, setFishStatus] = useState(null);
   const [text, setText] = useState(DEFAULT_TEXT);
   const [modelUrl, setModelUrl] = useState("");
 
@@ -200,6 +201,7 @@ export default function VRMLab() {
     ])
       .then(([status, list]) => {
         if (cancelled) return;
+        setFishStatus(status || null);
         setFishConfigured(Boolean(status?.configured));
         setFishVoices(list?.voices || []);
       })
@@ -618,7 +620,16 @@ export default function VRMLab() {
                   {fishConfigured === null
                     ? "comprobando Fish Audio…"
                     : fishConfigured
-                      ? `Fish Audio listo · modelo gratuito s2.1-pro-free${fishVoices.length ? ` · ${fishVoices.length} voces` : ""}`
+                      ? [
+                          "Fish Audio listo",
+                          fishStatus?.model ? `modelo ${fishStatus.model}` : null,
+                          // Whether backend/fishEmotion.js is adding `[cues]` to
+                          // the request text. Off means the reply is read flat.
+                          fishStatus?.emotions ? "con emociones" : "sin emociones",
+                          fishVoices.length ? `${fishVoices.length} voces` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
                       : "Fish Audio sin configurar: falta FISH_AUDIO_API_KEY en el servidor"}
                 </span>
               </label>

@@ -11,6 +11,8 @@
 // FISH_API_BASE exists so the test suite (and a future proxy) can point the
 // client at a mock server without touching api.fish.audio.
 
+const fishEmotion = require("./fishEmotion");
+
 const API_BASE = (process.env.FISH_API_BASE || "https://api.fish.audio").replace(/\/+$/, "");
 const API_KEY = process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY || "";
 const MODEL = process.env.FISH_TTS_MODEL || "s2.1-pro-free";
@@ -31,6 +33,10 @@ function status() {
     freeTier: /-free$/.test(MODEL),
     defaultVoice: DEFAULT_VOICE,
     maxTextChars: MAX_TEXT_CHARS,
+    // Whether the request text gets inline [cues] (fishEmotion.js) and which
+    // bracket style this model expects — the lab shows it next to the model.
+    emotions: fishEmotion.enabled(),
+    emotionSyntax: fishEmotion.syntaxFor(MODEL),
   };
 }
 
@@ -61,10 +67,15 @@ async function errorFrom(res) {
 async function generateSpeech({ text, voice, speed } = {}) {
   if (!isConfigured()) throw new Error("FISH_NOT_CONFIGURED");
   if (!text || !String(text).trim()) throw new Error("FISH_TEXT_REQUIRED");
-  if (String(text).length > MAX_TEXT_CHARS) throw new Error("FISH_TEXT_TOO_LONG");
+  const plain = String(text);
+  if (plain.length > MAX_TEXT_CHARS) throw new Error("FISH_TEXT_TOO_LONG");
+  // Only the upstream request carries emotion cues: the same string is also
+  // sent to Twitch chat and shown in the transcript, and `[happy]` has no
+  // business there. Done last so the cap above is measured on the real words.
+  const spoken = fishEmotion.apply(plain, { maxChars: MAX_TEXT_CHARS, model: MODEL });
 
   const body = {
-    text: String(text),
+    text: spoken,
     format: "wav",
     sample_rate: SAMPLE_RATE,
     // Chunking only affects very long text; keep the defaults explicit so a
